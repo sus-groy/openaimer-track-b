@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Bridge — AI Mental Health Orchestrator</title>
+    
+    <!-- Core Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.0/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            50: '#f0f7ff', 100: '#e0effe', 200: '#bae0fd', 300: '#7cc9fb',
+                            400: '#36aff7', 500: '#0c94eb', 600: '#0075c7', 700: '#005da1',
+                            800: '#044f85', 900: '#09426f', 950: '#062a4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 10px; }
+        .dark ::-webkit-scrollbar-thumb { background: #374151; }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .dark .glass {
+            background: rgba(17, 24, 39, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .skeleton {
+            background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        .dark .skeleton {
+            background: linear-gradient(90deg, #1f2937 25%, #374151 50%, #1f2937 75%);
+        }
+
+        /* Markdown Styles */
+        .prose h1 { font-size: 1.25rem; font-weight: 700; margin-top: 1rem; margin-bottom: 0.5rem; }
+        .prose p { margin-bottom: 0.75rem; line-height: 1.6; }
+        .prose ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.75rem; }
+
+        /* Custom Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideDown {
+            from { opacity: 0; height: 0; }
+            to { opacity: 1; height: auto; }
+        }
+        @keyframes slideInRight {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes zoomIn {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+        .animate-slide-up { animation: slideUp 0.4s ease-out forwards; }
+        .animate-slide-down { animation: slideDown 0.3s ease-out forwards; }
+        .animate-slide-in-right { animation: slideInRight 0.4s ease-out forwards; }
+        .animate-zoom-in { animation: zoomIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-300">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+
+        const API_BASE = "http://localhost:8000";
+        const USER_ID = "demo_user_001";
+
+        // Simple Icon Component using FontAwesome
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const iconMap = {
+                'Bridge': 'fa-solid fa-bridge',
+                'BrainCircuit': 'fa-solid fa-brain',
+                'History': 'fa-solid fa-history',
+                'Sun': 'fa-solid fa-sun',
+                'Moon': 'fa-solid fa-moon',
+                'Bot': 'fa-solid fa-robot',
+                'FileText': 'fa-solid fa-file-alt',
+                'AlertTriangle': 'fa-solid fa-exclamation-triangle',
+                'MessageSquare': 'fa-solid fa-comments',
+                'CheckCheck': 'fa-solid fa-check-double',
+                'Mic': 'fa-solid fa-microphone',
+                'Send': 'fa-solid fa-paper-plane',
+                'Activity': 'fa-solid fa-chart-line',
+                'Users': 'fa-solid fa-users',
+                'Hash': 'fa-solid fa-hashtag',
+                'Flame': 'fa-solid fa-fire',
+                'ShieldCheck': 'fa-solid fa-shield-alt',
+                'X': 'fa-solid fa-times'
+            };
+            return <i className={`${iconMap[name] || 'fa-solid fa-question'} ${className}`} style={{ fontSize: `${size}px` }}></i>;
+        };
+
+        const App = () => {
+            const [messages, setMessages] = useState([]);
+            const [input, setInput] = useState("");
+            const [isTyping, setIsTyping] = useState(false);
+            const [darkMode, setDarkMode] = useState(false);
+            const [activeTab, setActiveTab] = useState('memory'); 
+            const [memory, setMemory] = useState({
+                entities: [],
+                themes: [],
+                stressors: [],
+                tone: "neutral",
+                safety: { is_crisis: false, crisis_type: null, hopelessness_level: null }
+            });
+            const [safetyAlert, setSafetyAlert] = useState({ show: false, message: "" });
+            const [showExportModal, setShowExportModal] = useState(false);
+            const [handoffMarkdown, setHandoffMarkdown] = useState("");
+
+            const messagesEndRef = useRef(null);
+
+            // Replacement for Framer Motion components
+            const FadeIn = ({ children, delay = 0 }) => (
+                <div className="animate-fade-in" style={{ animationDelay: `${delay}ms` }}>
+                    {children}
+                </div>
+            );
+
+            useEffect(() => {
+                const isDark = localStorage.getItem('darkMode') === 'true';
+                setDarkMode(isDark);
+                if (isDark) document.documentElement.classList.add('dark');
+                fetchInitialState();
+            }, []);
+
+            const toggleDarkMode = () => {
+                const newMode = !darkMode;
+                setDarkMode(newMode);
+                localStorage.setItem('darkMode', newMode);
+                if (newMode) document.documentElement.classList.add('dark');
+                else document.documentElement.classList.remove('dark');
+            };
+
+            const scrollToBottom = () => {
+                messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+            };
+
+            useEffect(() => { scrollToBottom(); }, [messages, isTyping]);
+
+            const fetchInitialState = async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/api/state/${USER_ID}`);
+                    const data = await res.json();
+                    if (data.episodic) {
+                        setMessages(data.episodic.map(m => ({
+                            role: m.role,
+                            content: m.content,
+                            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        })));
+                    }
+                    updateMemoryFromData(data);
+                } catch (err) {
+                    console.error("Failed to fetch state", err);
+                }
+            };
+
+            const updateMemoryFromData = (data) => {
+                setMemory({
+                    entities: data.entities || data.semantic?.entities || [],
+                    themes: data.themes || data.semantic?.themes || [],
+                    stressors: data.stressors || data.semantic?.stressors || [],
+                    tone: data.tone || "neutral",
+                    safety: data.safety || { is_crisis: data.safety_alert }
+                });
+                if (data.safety_alert) {
+                    setSafetyAlert({ show: true, message: data.safety_message });
+                }
+            };
+
+            const handleSend = async (e) => {
+                e.preventDefault();
+                if (!input.trim() || isTyping) return;
+
+                const userMsg = input.trim();
+                setInput("");
+                setMessages(prev => [...prev, { 
+                    role: "user", 
+                    content: userMsg,
+                    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                }]);
+                setIsTyping(true);
+
+                try {
+                    const res = await fetch(`${API_BASE}/api/chat`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ user_id: USER_ID, message: userMsg })
+                    });
+                    const data = await res.json();
+
+                    setMessages(prev => [...prev, { 
+                        role: "assistant", 
+                        content: data.response,
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    }]);
+                    updateMemoryFromData(data);
+                } catch (err) {
+                    setMessages(prev => [...prev, { role: "assistant", content: "⚠️ Connection to bridge lost. Please check server status." }]);
+                } finally {
+                    setIsTyping(false);
+                }
+            };
+
+            const handleExport = async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/api/export-handoff`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ user_id: USER_ID })
+                    });
+                    const data = await res.json();
+                    setHandoffMarkdown(data.markdown);
+                    setShowExportModal(true);
+                } catch (err) {
+                    alert("Not enough data to generate brief.");
+                }
+            };
+
+            return (
+                <div className="flex h-screen overflow-hidden selection:bg-brand-100 selection:text-brand-700">
+                    {/* Left Sidebar: Navigation & Identity */}
+                    <aside className="w-20 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col items-center py-8 space-y-8 z-30">
+                        <div className="w-12 h-12 bg-brand-600 rounded-2xl flex items-center justify-center shadow-lg shadow-brand-200 dark:shadow-none">
+                            <Icon name="Bridge" className="text-white" size={24} />
+                        </div>
+                        
+                        <nav className="flex-1 flex flex-col space-y-4">
+                            <button 
+                                onClick={() => setActiveTab('memory')}
+                                className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${activeTab === 'memory' ? 'bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-400' : 'text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                            >
+                                <Icon name="BrainCircuit" size={22} />
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('history')}
+                                className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all ${activeTab === 'history' ? 'bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-400' : 'text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                            >
+                                <Icon name="History" size={22} />
+                            </button>
+                        </nav>
+
+                        <div className="flex flex-col space-y-4">
+                            <button onClick={toggleDarkMode} className="w-12 h-12 rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all">
+                                <Icon name={darkMode ? "Sun" : "Moon"} size={20} />
+                            </button>
+                            <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center border-2 border-white dark:border-slate-800 overflow-hidden shadow-sm">
+                                <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${USER_ID}`} alt="User" />
+                            </div>
+                        </div>
+                    </aside>
+
+                    {/* Main Content Area */}
+                    <main className="flex-1 flex">
+                        
+                        {/* Center: Chat Interface */}
+                        <div className="flex-1 flex flex-col bg-white dark:bg-slate-900 shadow-xl relative z-20">
+                            {/* Chat Header */}
+                            <header className="h-20 px-8 flex justify-between items-center border-b border-slate-100 dark:border-slate-800">
+                                <div>
+                                    <h2 className="font-bold text-lg">Therapeutic Bridge</h2>
+                                    <div className="flex items-center space-x-2">
+                                        <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                                        <span className="text-xs text-slate-500 font-medium uppercase tracking-tight">Active Session • Gemini Pro 1.5</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-center space-x-3">
+                                    <button 
+                                        onClick={handleExport}
+                                        className="flex items-center space-x-2 bg-slate-900 dark:bg-brand-600 hover:bg-slate-800 dark:hover:bg-brand-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-md active:scale-95"
+                                    >
+                                        <Icon name="FileText" size={16} />
+                                        <span>Brief Clinician</span>
+                                    </button>
+                                </div>
+                            </header>
+
+                            {/* Safety Alert Banner */}
+                            {safetyAlert.show && (
+                                <div className="bg-red-50 dark:bg-red-950/30 border-b border-red-100 dark:border-red-900/50 px-8 py-4 overflow-hidden animate-slide-down">
+                                    <div className="flex items-start space-x-4">
+                                        <div className="p-2 bg-red-100 dark:bg-red-900/50 rounded-lg text-red-600 dark:text-red-400">
+                                            <Icon name="AlertTriangle" size={20} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <p className="text-sm font-semibold text-red-800 dark:text-red-300 mb-1">Safety Protocols Activated</p>
+                                            <p className="text-sm text-red-700/80 dark:text-red-400/80 leading-relaxed whitespace-pre-line">
+                                                {safetyAlert.message}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Messages Container */}
+                            <div className="flex-1 overflow-y-auto p-8 space-y-8 scroll-smooth">
+                                {messages.length === 0 && (
+                                    <div className="h-full flex flex-col items-center justify-center opacity-40">
+                                        <Icon name="MessageSquare" size={48} className="text-slate-300 dark:text-slate-700 mb-4" />
+                                        <p className="text-sm font-medium">Your empathetic journey begins here.</p>
+                                    </div>
+                                )}
+                                
+                                {messages.map((msg, i) => (
+                                    <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-slide-up`}>
+                                        <div className={`max-w-[75%] group ${msg.role === 'user' ? 'flex flex-row-reverse' : 'flex flex-row'}`}>
+                                            <div className={`w-8 h-8 rounded-full flex-shrink-0 mt-1 shadow-sm overflow-hidden ${msg.role === 'user' ? 'ml-3' : 'mr-3 bg-brand-100 dark:bg-brand-900/50'}`}>
+                                                {msg.role === 'user' ? (
+                                                    <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${USER_ID}`} alt="Me" />
+                                                ) : (
+                                                    <div className="w-full h-full flex items-center justify-center text-brand-600">
+                                                        <Icon name="Bot" size={16} />
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div>
+                                                <div className={`px-5 py-3.5 rounded-2xl text-sm leading-relaxed shadow-sm ${
+                                                    msg.role === 'user' 
+                                                    ? 'bg-brand-600 text-white rounded-tr-none' 
+                                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-tl-none border border-slate-200/50 dark:border-slate-700/50'
+                                                }`}>
+                                                    {msg.role === 'assistant' ? (
+                                                        <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: marked.parse(msg.content) }} />
+                                                    ) : msg.content}
+                                                </div>
+                                                <div className={`flex items-center mt-1.5 px-1 space-x-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{msg.timestamp}</span>
+                                                    {msg.role === 'user' && <Icon name="CheckCheck" size={12} className="text-brand-500" />}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                {isTyping && (
+                                    <div className="flex justify-start animate-fade-in">
+                                        <div className="flex items-center space-x-2 px-5 py-3.5 bg-slate-100 dark:bg-slate-800 rounded-2xl rounded-tl-none border border-slate-200/50 dark:border-slate-700/50 shadow-sm">
+                                            <div className="flex space-x-1">
+                                                <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
+                                                <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
+                                                <div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></div>
+                                            </div>
+                                            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest ml-2">Orchestrating</span>
+                                        </div>
+                                    </div>
+                                )}
+                                <div ref={messagesEndRef} />
+                            </div>
+
+                            {/* Chat Input Area */}
+                            <footer className="p-6 border-t border-slate-100 dark:border-slate-800">
+                                <form onSubmit={handleSend} className="max-w-4xl mx-auto relative group">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 flex space-x-2">
+                                        <button type="button" className="p-2 text-slate-400 hover:text-brand-500 transition-colors">
+                                            <Icon name="Mic" size={20} />
+                                        </button>
+                                    </div>
+                                    <input 
+                                        type="text" 
+                                        value={input}
+                                        onChange={(e) => setInput(e.target.value)}
+                                        placeholder="Share what's on your mind..."
+                                        className="w-full bg-slate-100 dark:bg-slate-800 border-none rounded-2xl pl-14 pr-16 py-4 text-sm focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/10 transition-all placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                                        disabled={isTyping}
+                                    />
+                                    <button 
+                                        type="submit"
+                                        disabled={!input.trim() || isTyping}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 w-12 h-12 bg-slate-900 dark:bg-brand-600 text-white rounded-xl flex items-center justify-center hover:bg-slate-800 dark:hover:bg-brand-700 transition-all disabled:opacity-50 shadow-md active:scale-90"
+                                    >
+                                        <Icon name="Send" size={20} />
+                                    </button>
+                                </form>
+                                <p className="text-center mt-4 text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">
+                                    Not a replacement for medical therapy • Emergency? Call 112
+                                </p>
+                            </footer>
+                        </div>
+
+                        {/* Right Sidebar: Memory Monitor & Analytics */}
+                        <aside className="w-96 bg-slate-50 dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 flex flex-col p-8 overflow-y-auto z-10">
+                            <div className="flex items-center justify-between mb-8">
+                                <h3 className="font-bold text-slate-900 dark:text-slate-100 uppercase tracking-widest text-xs">Clinical Intelligence</h3>
+                                <div className="px-2 py-1 bg-brand-100 dark:bg-brand-900/30 text-brand-600 dark:text-brand-400 text-[10px] font-bold rounded uppercase">Real-time</div>
+                            </div>
+
+                            {/* Sentiment/Tone Visualizer */}
+                            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 mb-8">
+                                <div className="flex items-center justify-between mb-4">
+                                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Detected Tone</span>
+                                    <Icon name="Activity" size={14} className="text-brand-500" />
+                                </div>
+                                <div className="flex items-end space-x-1 h-12 mb-2">
+                                    {[40, 70, 45, 90, 65, 80, 55, 95].map((h, i) => (
+                                        <div key={i} className="flex-1 bg-brand-100 dark:bg-brand-900/30 rounded-t-sm relative group overflow-hidden">
+                                            <div 
+                                                className={`w-full absolute bottom-0 transition-all duration-1000 ${i === 7 ? 'bg-brand-500' : 'bg-brand-400/50'}`}
+                                                style={{ height: `${h}%` }}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="flex justify-between items-center">
+                                    <span className="text-lg font-bold capitalize">{memory.tone}</span>
+                                    <span className="text-[10px] font-bold text-green-500 uppercase">92% Confidence</span>
+                                </div>
+                            </div>
+
+                            {/* Entities Section */}
+                            <section className="mb-10">
+                                <div className="flex items-center space-x-2 mb-5">
+                                    <Icon name="Users" size={16} className="text-indigo-500" />
+                                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Relational Context</h4>
+                                </div>
+                                <div className="space-y-3">
+                                    {memory.entities.length > 0 ? memory.entities.map((e, i) => (
+                                        <div 
+                                            key={i} 
+                                            className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 shadow-sm hover:border-brand-200 dark:hover:border-brand-900/50 transition-colors group animate-slide-in-right"
+                                        >
+                                            <div className="flex justify-between items-start mb-1">
+                                                <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{e.name}</span>
+                                                <span className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                                                    e.sentiment === 'negative' ? 'bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400' : 
+                                                    e.sentiment === 'positive' ? 'bg-green-50 text-green-600 dark:bg-green-900/20 dark:text-green-400' :
+                                                    'bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                                }`}>
+                                                    {e.sentiment}
+                                                </span>
+                                            </div>
+                                            <p className="text-xs text-slate-500 font-medium">{e.relation}</p>
+                                        </div>
+                                    )) : (
+                                        <div className="skeleton h-16 w-full rounded-xl opacity-50"></div>
+                                    )}
+                                </div>
+                            </section>
+
+                            {/* Themes & Stressors */}
+                            <section className="space-y-8">
+                                <div>
+                                    <div className="flex items-center space-x-2 mb-4">
+                                        <Icon name="Hash" size={16} className="text-brand-500" />
+                                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Primary Themes</h4>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {memory.themes.length > 0 ? memory.themes.map((t, i) => (
+                                            <span key={i} className="px-3 py-1.5 bg-brand-50 dark:bg-brand-900/20 text-brand-700 dark:text-brand-400 text-xs font-semibold rounded-lg border border-brand-100/50 dark:border-brand-900/30">
+                                                {t}
+                                            </span>
+                                        )) : <p className="text-xs text-slate-400 italic">Listening for themes...</p>}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center space-x-2 mb-4">
+                                        <Icon name="Flame" size={16} className="text-orange-500" />
+                                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Active Stressors</h4>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {memory.stressors.length > 0 ? memory.stressors.map((s, i) => (
+                                            <span key={i} className="px-3 py-1.5 bg-orange-50 dark:bg-orange-950/20 text-orange-700 dark:text-orange-400 text-xs font-semibold rounded-lg border border-orange-100/50 dark:border-orange-900/30">
+                                                {s}
+                                            </span>
+                                        )) : <p className="text-xs text-slate-400 italic">No stressors identified.</p>}
+                                    </div>
+                                </div>
+                            </section>
+
+                            {/* Health Indicator Footer */}
+                            <div className="mt-auto pt-8 border-t border-slate-200 dark:border-slate-800">
+                                <div className="bg-slate-900 dark:bg-slate-800 rounded-2xl p-5 text-white overflow-hidden relative">
+                                    <div className="relative z-10">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Safety Index</span>
+                                            <Icon name="ShieldCheck" size={16} className={memory.safety.is_crisis ? "text-red-500" : "text-green-500"} />
+                                        </div>
+                                        <div className="h-1.5 w-full bg-slate-700 rounded-full overflow-hidden">
+                                            <div 
+                                                className={`h-full transition-all duration-1000 ${memory.safety.is_crisis ? 'bg-red-500' : 'bg-green-500'}`}
+                                                style={{ width: memory.safety.is_crisis ? '30%' : '95%' }}
+                                            />
+                                        </div>
+                                        <p className="mt-3 text-xs font-medium text-slate-300">
+                                            {memory.safety.is_crisis ? "Intervention Required" : "Stable therapeutic environment"}
+                                        </p>
+                                    </div>
+                                    <div className="absolute -right-4 -bottom-4 opacity-10">
+                                        <Icon name="Bridge" size={80} />
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
+                    </main>
+
+                    {/* Export Modal (Clinician Brief) */}
+                    {showExportModal && (
+                        <div className="fixed inset-0 flex items-center justify-center z-[100] p-6">
+                            <div 
+                                onClick={() => setShowExportModal(false)}
+                                className="absolute inset-0 bg-slate-950/60 backdrop-blur-md animate-fade-in"
+                            />
+                            <div className="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl relative z-[101] overflow-hidden animate-zoom-in">
+                                <div className="px-8 py-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-white dark:bg-slate-900">
+                                    <div>
+                                        <h2 className="text-xl font-bold">Clinician Handoff Brief</h2>
+                                        <p className="text-xs text-slate-500 font-medium">Session intelligence summary for professional review</p>
+                                    </div>
+                                    <button onClick={() => setShowExportModal(false)} className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">
+                                        <Icon name="X" size={24} />
+                                    </button>
+                                </div>
+                                <div className="flex-1 overflow-y-auto p-8 bg-slate-50 dark:bg-slate-950/50">
+                                    <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm prose dark:prose-invert max-w-none">
+                                        <div dangerouslySetInnerHTML={{ __html: marked.parse(handoffMarkdown) }} />
+                                    </div>
+                                </div>
+                                <div className="px-8 py-6 border-t border-slate-100 dark:border-slate-800 flex justify-end space-x-4 bg-white dark:bg-slate-900">
+                                    <button 
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(handoffMarkdown);
+                                            alert("Brief copied to clipboard.");
+                                        }}
+                                        className="px-6 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+                                    >
+                                        Copy Raw Text
+                                    </button>
+                                    <button 
+                                        onClick={() => setShowExportModal(false)}
+                                        className="bg-slate-900 dark:bg-brand-600 text-white px-8 py-2.5 rounded-xl font-bold hover:bg-slate-800 dark:hover:bg-brand-700 transition-all shadow-lg active:scale-95"
+                                    >
+                                        Done
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

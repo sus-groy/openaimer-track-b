@@ -1,12 +1,14 @@
-import json
 import re
-import google.generativeai as genai
-from typing import Tuple, List, Dict, Any
+from typing import Any, Dict, List, Tuple
+
 from memory_state import (
-    UserState, Entity, get_episodic_context, get_semantic_context
+    Entity,
+    UserState,
+    get_episodic_context,
+    get_semantic_context,
 )
 from prompts import COE_SYSTEM_PROMPT, ENTITY_EXTRACTION_PROMPT
-from gemini_client import call_gemini_pro, call_gemini_flash, parse_json_response
+from gemini_client import call_gemini_flash, call_gemini_pro, parse_json_response
 from router_validator import critique_response
 
 class CoEResult:
