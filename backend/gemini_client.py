@@ -15,6 +15,11 @@ MODEL_NAME = os.getenv("LLAMA_MODEL_NAME", "gemma-4-e4b-it")
 # Request timeouts and retries. Generation can be slow on CPU so be generous.
 REQUEST_TIMEOUT = float(os.getenv("LLAMA_REQUEST_TIMEOUT", "180"))
 
+# Per-call max tokens. Env overrides let the live demo shorten generations
+# without breaking the tests (which assert the defaults).
+_FLASH_MAX_TOKENS = int(os.getenv("LLAMA_FLASH_MAX_TOKENS", "512"))
+_PRO_MAX_TOKENS = int(os.getenv("LLAMA_PRO_MAX_TOKENS", "1024"))
+
 _httpx = None
 
 
@@ -67,13 +72,12 @@ async def _chat_completion(
 async def call_gemini_flash(prompt: str, system: str = "") -> str:
     # Fast, low-temperature call used for routing, critique, and extraction.
     # Name kept for backwards compatibility; routes to the local Gemma model.
-    return await _chat_completion(prompt, system, temperature=0.1, max_tokens=256)
+    return await _chat_completion(prompt, system, temperature=0.1, max_tokens=_FLASH_MAX_TOKENS)
 
 
 async def call_gemini_pro(prompt: str, system: str = "") -> str:
     # Warmer, longer call used by the Chain-of-Empathy response generator.
-    # max_tokens kept tight because CPU inference caps at ~6 tok/s.
-    return await _chat_completion(prompt, system, temperature=0.85, max_tokens=384)
+    return await _chat_completion(prompt, system, temperature=0.85, max_tokens=_PRO_MAX_TOKENS)
 
 
 def parse_json_response(text: str) -> Dict[str, Any]:

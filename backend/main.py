@@ -3,7 +3,11 @@ import os
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List
 
+# Load backend/.env BEFORE importing child modules so LLAMA_* vars are visible
+# when gemini_client reads them at import time.
 from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -26,9 +30,6 @@ from router_validator import (
 from coe_engine import CoEResult, generate_with_critique
 from retrieval import retrieve_context
 from handoff_builder import build_handoff_dict, build_handoff_markdown
-
-# Load backend/.env if present so LLAMA_SERVER_URL and other config reach child modules.
-load_dotenv()
 
 
 @asynccontextmanager
@@ -207,13 +208,17 @@ async def chat(req: ChatRequest):
         safety_alert = True
         safety_message = MODERATE_HELPLINE_MESSAGE
 
-    # 10. Record assistant turn and save.
-    state = append_turn(state, "assistant", coe.response)
+    # 10. Record assistant turn and save. Fallback if CoE returned empty text.
+    final_response = coe.response or (
+        safety_message if safety_alert else
+        "I'm here. Tell me a little more about what's sitting with you right now."
+    )
+    state = append_turn(state, "assistant", final_response)
     save_state(state)
 
     snap = _state_snapshot(state)
     return ChatResponse(
-        response=coe.response,
+        response=final_response,
         intent="distress",
         tone=coe.detected_tone or "neutral",
         entities=snap["entities"],
